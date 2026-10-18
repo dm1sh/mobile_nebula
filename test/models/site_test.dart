@@ -292,6 +292,57 @@ relay:
       });
     });
 
+    group('pki.blacklist', () {
+      final fingerprint1 = 'A' * 64;
+      final fingerprint2 = 'B' * 64;
+
+      test('defaults', () async {
+        final site = await Site.fromYaml(loadYaml('{}'));
+        expect(site.blacklist, isEmpty);
+        expect(site.errors, isEmpty);
+      });
+
+      test('parses blacklist', () async {
+        final site = await Site.fromYaml(
+          loadYaml('''
+pki:
+  blacklist:
+    - ${fingerprint1.toLowerCase()}
+    - $fingerprint2
+'''),
+        );
+        expect(site.blacklist, [fingerprint1.toLowerCase(), fingerprint2]);
+        expect(site.errors, isEmpty);
+      });
+
+      test('setters write into rawConfig', () async {
+        final site = await Site.fromYaml(loadYaml('{}'));
+        site.blacklist = [fingerprint1, fingerprint2];
+
+        expect(site.blacklist, [fingerprint1, fingerprint2]);
+
+        final pki = site.rawConfig['pki'] as Map<String, dynamic>;
+        expect(pki['blacklist'], [fingerprint1, fingerprint2]);
+      });
+
+      test('clearing blacklist removes the key', () async {
+        final site = await Site.fromYaml(
+          loadYaml('''
+pki:
+  blacklist:
+    - $fingerprint1
+'''),
+        );
+        expect(site.blacklist, [fingerprint1]);
+
+        site.blacklist = [];
+        expect(site.blacklist, isEmpty);
+
+        final pki = site.rawConfig['pki'] as Map<String, dynamic>;
+        expect(pki.containsKey('blacklist'), false);
+      });
+    });
+
     test('full config parses all fields together', () async {
       final site = await Site.fromYaml(
         loadYaml('''

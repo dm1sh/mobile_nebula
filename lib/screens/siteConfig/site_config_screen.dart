@@ -458,6 +458,7 @@ class SiteConfigScreenState extends State<SiteConfigScreen> {
                     site.mtu = settings.mtu;
                     site.excludedApps = settings.excludedApps;
                     site.staticMapNetwork = settings.staticMapNetwork;
+                    site.blacklist = settings.blacklist;
                   });
                 },
               );

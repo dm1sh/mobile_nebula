@@ -393,6 +393,22 @@ class Site {
     _setConfig(['relay', 'relays'], value);
   }
 
+  // Certificate blacklist (nebula's pki.blacklist config option)
+  List<String> get blacklist {
+    final rawBlacklist = _getConfig<List<dynamic>>(['pki', 'blacklist']);
+    if (rawBlacklist == null) return [];
+    return rawBlacklist.map((f) => f.toString()).toList();
+  }
+
+  set blacklist(List<String> value) {
+    if (value.isEmpty) {
+      _getConfig<Map<String, dynamic>>(['pki'])?.remove('blacklist');
+      return;
+    }
+
+    _setConfig(['pki', 'blacklist'], value);
+  }
+
   List<FirewallRule> get inboundFirewallRules {
     final rules = _getConfig<List<dynamic>>(['firewall', 'inbound']);
     if (rules == null) return [];

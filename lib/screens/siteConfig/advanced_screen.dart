@@ -10,6 +10,7 @@ import 'package:mobile_nebula/components/config/config_section.dart';
 import 'package:mobile_nebula/components/form_page.dart';
 import 'package:mobile_nebula/models/site.dart';
 import 'package:mobile_nebula/models/unsafe_route.dart';
+import 'package:mobile_nebula/screens/siteConfig/blacklist_screen.dart';
 import 'package:mobile_nebula/screens/siteConfig/cipher_screen.dart';
 import 'package:mobile_nebula/screens/siteConfig/dns_lookup_screen.dart';
 import 'package:mobile_nebula/screens/siteConfig/dns_resolvers_screen.dart';
@@ -22,7 +23,6 @@ import 'unsafe_routes_screen.dart';
 
 //TODO: form validation (seconds and port)
 //TODO: wire up the focus nodes, add a done/next/prev to the keyboard
-//TODO: fingerprint blacklist
 //TODO: show site id here
 
 class Advanced {
@@ -36,6 +36,7 @@ class Advanced {
   List<String> matchDomains;
   List<String> excludedApps;
   String staticMapNetwork;
+  List<String> blacklist;
 
   Advanced({
     required this.lhDuration,
@@ -48,6 +49,7 @@ class Advanced {
     required this.matchDomains,
     required this.excludedApps,
     required this.staticMapNetwork,
+    required this.blacklist,
   });
 }
 
@@ -78,6 +80,7 @@ class AdvancedScreenState extends State<AdvancedScreen> {
       matchDomains: widget.site.matchDomains,
       excludedApps: widget.site.excludedApps,
       staticMapNetwork: widget.site.staticMapNetwork,
+      blacklist: widget.site.blacklist,
     );
     super.initState();
   }
@@ -192,6 +195,27 @@ class AdvancedScreenState extends State<AdvancedScreen> {
                           changed = true;
                         });
                       },
+                    );
+                  });
+                },
+              ),
+              ConfigPageItem(
+                label: Text('Certificate blacklist'),
+                labelWidth: 150,
+                content: Text(Utils.itemCountFormat(settings.blacklist.length), textAlign: TextAlign.end),
+                onPressed: () {
+                  Utils.openPage(context, (context) {
+                    return BlacklistScreen(
+                      site: widget.site,
+                      settings: BlacklistSettings(fingerprints: List.of(settings.blacklist)),
+                      onSave: widget.site.managed
+                          ? null
+                          : (result) {
+                              setState(() {
+                                settings.blacklist = result.fingerprints;
+                                changed = true;
+                              });
+                            },
                     );
                   });
                 },
