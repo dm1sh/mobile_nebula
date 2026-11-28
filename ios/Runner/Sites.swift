@@ -44,7 +44,6 @@ class Sites {
 
   func deleteSite(id: String, callback: @escaping ((any Error)?) -> Void) {
     if let site = self.containers.removeValue(forKey: id) {
-      _ = KeyChain.delete(key: "\(site.site.id).dnCredentials")
       _ = KeyChain.delete(key: "\(site.site.id).key")
 
       do {

@@ -14,10 +14,7 @@ void main() {
   }) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: RelayScreen(
-          settings: settings ?? _settings(),
-          onSave: onSave,
-        ),
+        home: RelayScreen(settings: settings ?? _settings(), onSave: onSave),
       ),
     );
     await tester.pump();
@@ -25,7 +22,11 @@ void main() {
 
   group('RelayScreen', () {
     testWidgets('shows toggles and configured relays', (tester) async {
-      await pumpRelayScreen(tester, settings: _settings(relays: ['10.1.1.1']), onSave: (_) {});
+      await pumpRelayScreen(
+        tester,
+        settings: _settings(relays: ['10.1.1.1']),
+        onSave: (_) {},
+      );
 
       expect(find.text('Use relays'), findsOneWidget);
       expect(find.text('Act as relay'), findsOneWidget);
@@ -61,7 +62,11 @@ void main() {
 
     testWidgets('acting as relay hides the relay list and clears it on save', (tester) async {
       RelaySettings? saved;
-      await pumpRelayScreen(tester, settings: _settings(relays: ['10.1.1.1']), onSave: (settings) => saved = settings);
+      await pumpRelayScreen(
+        tester,
+        settings: _settings(relays: ['10.1.1.1']),
+        onSave: (settings) => saved = settings,
+      );
 
       expect(find.byType(IPFormField), findsOneWidget);
 

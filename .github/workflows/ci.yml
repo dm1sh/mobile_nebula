@@ -1,0 +1,233 @@
+# Builds the Android app to check it compiles, plus formatting, lint and Go tests.
+# Android only, this fork does not ship iOS.
+
+name: CI
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    types: [opened, synchronize, labeled, reopened]
+  workflow_dispatch:
+
+concurrency:
+  # A newer push to the same branch cancels the run that is still in flight
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-android:
+    name: Android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #6.0.2
+        with:
+          show-progress: false
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 #6.5.0
+        with:
+          go-version-file: nebula/go.mod
+          cache: false
+        id: go
+
+      - name: Restore Go caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: android-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/go.sum', 'android/mobileNebula/build.gradle') }}
+          restore-keys: |
+            android-go-${{ steps.go.outputs.go-version }}-
+            android-go-
+
+      - name: Cache gomobile and the nebula AAR
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #6.1.0
+        with:
+          path: |
+            ~/go/bin/gomobile
+            android/mobileNebula/mobileNebula.aar
+          # gomobile bind is ~7 of the build's minutes, keep the AAR while the Go side is unchanged
+          key: android-gomobile-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/**/*.go', 'nebula/go.mod', 'nebula/go.sum', 'gen-artifacts.sh') }}
+
+      - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 #v5.2.0
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+          cache: "gradle"
+
+      - name: Install flutter
+        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e #v2.21.0
+        with:
+          flutter-version: '3.44.6'
+          cache: true
+          pub-cache: true
+
+      - name: install dependencies
+        run: |
+          go install golang.org/x/mobile/cmd/gomobile@latest
+          gomobile init
+          flutter pub get --enforce-lockfile
+          touch env.sh
+
+      - name: flutter test
+        run: |
+          ./gen-artifacts.sh skip
+          flutter test
+
+      - name: Build Android debug
+        run: flutter build apk --debug
+
+      - name: Collect debug apk
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f #6.0.0
+        with:
+          name: MobileNebulaDebug.apk
+          path: build/app/outputs/flutter-apk/app-debug.apk
+          retention-days: 5
+
+  changes:
+    name: Detect changed files
+    runs-on: ubuntu-latest
+    outputs:
+      flutter: ${{ steps.filter.outputs.flutter }}
+      go: ${{ steps.filter.outputs.go }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #6.0.2
+        with:
+          show-progress: false
+
+      - name: Filter paths
+        id: filter
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d #4.0.3
+        with:
+          filters: |
+            flutter:
+              - '.github/workflows/ci.yml'
+              - '**.dart'
+            go:
+              - '.github/workflows/ci.yml'
+              - '.github/workflows/gofmt.sh'
+              - '**.go'
+              - 'nebula/go.sum'
+
+  flutterfmt:
+    name: Run flutter format
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install flutter
+        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e #v2.21.0
+        with:
+          flutter-version: '3.44.6'
+          cache: true
+
+      - name: Check out code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #6.0.2
+        with:
+          show-progress: false
+
+      - name: Check formating
+        run: dart format -l120 lib/ --set-exit-if-changed --suppress-analytics --output none
+
+  flutterlint:
+    name: Run flutter lint
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.flutter == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install flutter
+        uses: subosito/flutter-action@fd55f4c5af5b953cc57a2be44cb082c8f6635e8e #v2.21.0
+        with:
+          flutter-version: '3.44.6'
+
+      - name: Check out code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #6.0.2
+        with:
+          show-progress: false
+          cache: true
+
+      - name: Check linting
+        run: dart fix --dry-run
+
+  gofmt:
+    name: Run gofmt
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code into the Go module directory
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #6.0.2
+        with:
+          show-progress: false
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 #6.5.0
+        with:
+          go-version-file: nebula/go.mod
+          cache: false
+        id: go
+
+      - name: Restore Go caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: gofmt-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/go.sum') }}
+          restore-keys: |
+            gofmt-go-
+
+      - name: Install goimports
+        working-directory: nebula
+        run: |
+          go get golang.org/x/tools/cmd/goimports
+          go build golang.org/x/tools/cmd/goimports
+
+      - name: gofmt
+        run: $GITHUB_WORKSPACE/.github/workflows/gofmt.sh
+
+  gotest:
+    name: Run Go tests
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #6.0.2
+        with:
+          show-progress: false
+
+      - name: Set up Go
+        uses: actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16 #6.5.0
+        with:
+          go-version-file: nebula/go.mod
+          cache: false
+        id: go
+
+      - name: Restore Go caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: gotest-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/go.sum') }}
+          restore-keys: |
+            gotest-go-${{ steps.go.outputs.go-version }}-
+            gotest-go-
+
+      - name: Go tests
+        run: cd nebula && go test ./...
+
+  ci-pass-fail:
+    name: pass/fail check
+    if: always()
+    needs: [build-android, changes, flutterfmt, flutterlint, gofmt, gotest]
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if any job failed or was cancelled
+        if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

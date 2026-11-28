@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:io' show Platform;
 
 import 'package:flutter/cupertino.dart' show DefaultCupertinoLocalizations;
@@ -14,6 +13,10 @@ import 'package:mobile_nebula/services/utils.dart';
 final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 Future<void> main() async {
+  // Settings reads config.json over a platform channel, so the binding has to
+  // be up before we touch it
+  WidgetsFlutterBinding.ensureInitialized();
+
   PrintAppender.setupLogging();
 
   usePathUrlStrategy();
@@ -40,19 +43,23 @@ class App extends StatefulWidget {
 class AppState extends State<App> {
   final settings = Settings();
   Brightness brightness = SchedulerBinding.instance.platformDispatcher.platformBrightness;
-  StreamController dnEnrolled = StreamController.broadcast();
+
+  void _updateBrightness() {
+    if (settings.useSystemColors) {
+      brightness = SchedulerBinding.instance.platformDispatcher.platformBrightness;
+    } else {
+      brightness = settings.darkMode ? Brightness.dark : Brightness.light;
+    }
+  }
 
   @override
   void initState() {
-    //TODO: wait until settings is ready?
+    // main awaits Settings.ready before runApp, so the stored values are already here and the
+    // load's change event has already fired. Apply them directly rather than waiting on a stream.
+    _updateBrightness();
+
     settings.onChange().listen((_) {
-      setState(() {
-        if (settings.useSystemColors) {
-          brightness = SchedulerBinding.instance.platformDispatcher.platformBrightness;
-        } else {
-          brightness = settings.darkMode ? Brightness.dark : Brightness.light;
-        }
-      });
+      setState(_updateBrightness);
     });
 
     // Listen to changes to the system brightness mode, update accordingly
@@ -70,7 +77,6 @@ class AppState extends State<App> {
 
   @override
   void dispose() {
-    dnEnrolled.close();
     super.dispose();
   }
 
@@ -100,7 +106,7 @@ class AppState extends State<App> {
       ),
       onGenerateRoute: (settings) {
         if (settings.name == '/') {
-          return MaterialPageRoute(builder: (context) => MainScreen(dnEnrolled));
+          return MaterialPageRoute(builder: (context) => const MainScreen());
         }
 
         return null;

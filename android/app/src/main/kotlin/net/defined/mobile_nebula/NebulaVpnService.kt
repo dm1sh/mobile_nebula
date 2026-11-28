@@ -11,7 +11,6 @@ import android.os.*
 import android.system.OsConstants
 import android.util.Log
 import androidx.core.content.ContextCompat
-import androidx.work.*
 import java.io.File
 import java.net.Inet4Address
 import java.net.Inet6Address
@@ -51,7 +50,6 @@ class NebulaVpnService : VpnService() {
     private val mClients = ArrayList<Messenger>()
 
     private val reloadReceiver: BroadcastReceiver = ReloadReceiver()
-    private var workManager: WorkManager? = null
 
     private var path: String? = null
     private var running: Boolean = false
@@ -62,7 +60,6 @@ class NebulaVpnService : VpnService() {
     private var networkCallback: NetworkCallback = NetworkCallback()
 
     override fun onCreate() {
-        workManager = WorkManager.getInstance(this)
         super.onCreate()
     }
 
@@ -124,10 +121,6 @@ class NebulaVpnService : VpnService() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-
-        // Kick off a site update
-        val workRequest = OneTimeWorkRequestBuilder<DNUpdateWorker>().build()
-        workManager!!.enqueue(workRequest)
 
         site = startSite
         path = sitePath
@@ -192,11 +185,34 @@ class NebulaVpnService : VpnService() {
             disallowApp(builder, packageName)
         }
 
+        // A managed config can push a malformed resolver or search domain, which
+        // VpnService.Builder rejects by throwing. Skip the bad entry instead of
+        // unwinding out of startVpn, which would leave the UI on "connecting"
+        // forever with no exit announced.
         var hasDnsResolvers = false
         site!!.dnsResolvers.forEach {
-            hasDnsResolvers = true
-            builder.addDnsServer(it)
-            Log.i(TAG, "Adding dns resolver: $it")
+            try {
+                builder.addDnsServer(it)
+                hasDnsResolvers = true
+                Log.i(TAG, "Adding dns resolver: $it")
+            } catch (err: Exception) {
+                Log.w(TAG, "Skipping invalid dns resolver $it: ${err.message}")
+            }
+        }
+
+        site!!.searchDomains.forEach {
+            try {
+                builder.addSearchDomain(it)
+                Log.i(TAG, "Adding dns search domain: $it")
+            } catch (err: Exception) {
+                Log.w(TAG, "Skipping invalid dns search domain $it: ${err.message}")
+            }
+        }
+
+        if (site!!.matchDomains.isNotEmpty()) {
+            // VpnService cannot split DNS by domain, so the resolvers above
+            // receive queries for all domains, not just the match list.
+            Log.w(TAG, "Match domains are unsupported on Android; dns resolvers will serve all domains")
         }
 
         if (isChromeOs() && !hasDnsResolvers) {

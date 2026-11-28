@@ -1,78 +1,21 @@
 package mobileNebula
 
 import (
-	"encoding/json"
 	"time"
 
-	"github.com/DefinedNet/dnapi/keys"
 	"gopkg.in/yaml.v2"
 )
 
 // site represents an IncomingSite in Kotlin/Swift.
 type site struct {
-	Name              string         `json:"name"`
-	ID                string         `json:"id"`
-	SortKey           *int           `json:"sortKey"`
-	Managed           bool           `json:"managed"`
-	LastManagedUpdate *time.Time     `json:"lastManagedUpdate"`
-	RawConfig         string         `json:"rawConfig"`
-	Key               *string        `json:"key"`
-	DNCredentials     *dnCredentials `json:"dnCredentials"`
-	ConfigVersion     int            `json:"configVersion"`
-}
-
-type dnCredentials struct {
-	HostID      string `json:"hostID"`
-	PrivateKey  string `json:"privateKey"`
-	Counter     int    `json:"counter"`
-	TrustedKeys string `json:"trustedKeys"`
-}
-
-func newDNSite(name string, rawCfg []byte, key string, creds keys.Credentials) (*site, error) {
-	// Convert YAML Nebula config to a JSON rawConfig, stripping the private key
-	rawConfigJSON, err := yamlToJSONMap(rawCfg)
-	if err != nil {
-		return nil, err
-	}
-
-	// Strip pki.key from rawConfig — key is stored separately
-	if pki, ok := rawConfigJSON["pki"].(map[string]interface{}); ok {
-		delete(pki, "key")
-	}
-
-	rawConfigBytes, err := json.Marshal(rawConfigJSON)
-	if err != nil {
-		return nil, err
-	}
-
-	now := time.Now()
-
-	pkm, err := creds.PrivateKey.MarshalPEM()
-	if err != nil {
-		return nil, err
-	}
-
-	tkm, err := keys.TrustedKeysToPEM(creds.TrustedKeys)
-	if err != nil {
-		return nil, err
-	}
-
-	return &site{
-		Name:              name,
-		ID:                creds.HostID,
-		SortKey:           nil,
-		Managed:           true,
-		LastManagedUpdate: &now,
-		RawConfig:         string(rawConfigBytes),
-		Key:               &key,
-		ConfigVersion:     1,
-		DNCredentials: &dnCredentials{
-			HostID:      creds.HostID,
-			PrivateKey:  string(pkm),
-			Counter:     int(creds.Counter),
-			TrustedKeys: string(tkm),
-		},
-	}, nil
+	Name              string     `json:"name"`
+	ID                string     `json:"id"`
+	SortKey           *int       `json:"sortKey"`
+	Managed           bool       `json:"managed"`
+	LastManagedUpdate *time.Time `json:"lastManagedUpdate"`
+	RawConfig         string     `json:"rawConfig"`
+	Key               *string    `json:"key"`
+	ConfigVersion     int        `json:"configVersion"`
 }
 
 // yamlToJSONMap converts a YAML byte slice to a map[string]interface{} suitable for JSON marshaling.
@@ -137,7 +80,6 @@ type legacySite struct {
 	Managed           *bool                       `json:"managed"`
 	LastManagedUpdate *time.Time                  `json:"lastManagedUpdate"`
 	RawConfig         *string                     `json:"rawConfig"`
-	DNCredentials     *dnCredentials              `json:"dnCredentials"`
 	DnsResolvers      *[]string                   `json:"dnsResolvers"`
 	AlwaysOn          *bool                       `json:"alwaysOn"`
 }
