@@ -218,7 +218,7 @@ fun saveSite(context: Context, jsonString: String, existingSite: Site? = null): 
     val managed = map["managed"] as? Boolean ?: false
     val alwaysOn = map["alwaysOn"] as? Boolean
 
-    // Don't allow backups of DN-managed sites
+    // Managed sites may carry credentials, keep them out of backups
     val baseDir = if (managed) context.noBackupFilesDir else context.filesDir
     val siteDir = baseDir.resolve("sites").resolve(id)
     if (!siteDir.exists()) {
