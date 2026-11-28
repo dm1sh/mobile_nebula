@@ -8,6 +8,8 @@ on:
       - main
   pull_request:
     types: [opened, synchronize, labeled, reopened]
+  # lets a branch be built on demand, the format/lint/test jobs then run in full
+  workflow_dispatch:
 
 jobs:
   build-android:
@@ -105,7 +107,7 @@ jobs:
   flutterfmt:
     name: Run flutter format
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.flutter == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.flutter == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Install flutter
@@ -124,7 +126,7 @@ jobs:
   flutterlint:
     name: Run flutter lint
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.flutter == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.flutter == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Install flutter
@@ -144,7 +146,7 @@ jobs:
   gofmt:
     name: Run gofmt
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.go == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out code into the Go module directory
@@ -181,7 +183,7 @@ jobs:
   gotest:
     name: Run Go tests
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.go == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.go == 'true'
     runs-on: ubuntu-latest
     steps:
       - name: Check out code
@@ -214,7 +216,7 @@ jobs:
   swiftfmt:
     name: Run swift format
     needs: changes
-    if: github.event_name == 'push' || needs.changes.outputs.swift == 'true'
+    if: github.event_name != 'pull_request' || needs.changes.outputs.swift == 'true'
     runs-on: macos-26
     steps:
       - name: Check out code
