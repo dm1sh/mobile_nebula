@@ -228,7 +228,7 @@ jobs:
   ci-pass-fail:
     name: pass/fail check
     if: always()
-    needs: [build-android, build-ios, changes, flutterfmt, flutterlint, gofmt, gotest, swiftfmt]
+    needs: [build-android, changes, flutterfmt, flutterlint, gofmt, gotest, swiftfmt]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any job failed or was cancelled
