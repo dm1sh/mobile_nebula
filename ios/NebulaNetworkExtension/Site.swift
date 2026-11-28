@@ -633,4 +633,3 @@ class Site: Encodable {
     case searchDomains
   }
 }
-
