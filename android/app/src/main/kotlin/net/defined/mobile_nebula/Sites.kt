@@ -105,11 +105,6 @@ class SiteList(context: Context) {
                 try {
                     val site = Site(context, siteDir)
 
-                    // Make sure we can load the DN credentials if managed
-                    if (site.managed) {
-                        site.getDNCredentials(context)
-                    }
-
                     sites[site.id] = site
                 } catch (err: Exception) {
                     siteDir.deleteRecursively()
@@ -188,23 +183,6 @@ data class CertificateValidity(
     @SerializedName("Reason") val reason: String
 )
 
-data class DNCredentials(
-    val hostID: String,
-    val privateKey: String,
-    val counter: Int,
-    val trustedKeys: String,
-    var invalid: Boolean,
-) {
-    fun save(context: Context, siteDir: File) {
-        val jsonCreds = Gson().toJson(this)
-
-        val credsFile = siteDir.resolve("dnCredentials")
-        credsFile.delete()
-
-        EncFile(context).openWrite(credsFile).use { it.write(jsonCreds) }
-    }
-}
-
 // UnsafeRoute is used by the VPN service to configure routing.
 // `gateways` holds the nebula-ip + weight pairs; the VPN OS layer only uses `route`.
 data class UnsafeRoute(
@@ -218,11 +196,19 @@ data class UnsafeRouteGateway(
     val weight: Int
 )
 
+// Result of mobileNebula.MobileNebula.effectiveDNS()
+data class EffectiveDNS(
+    val resolvers: List<String>,
+    val matchDomains: List<String>,
+    val searchDomains: List<String>,
+    val source: String
+)
+
 /**
- * Saves a site JSON string to disk. Extracts key and dnCredentials into
- * encrypted storage, handles the always-on file, and writes the remaining
+ * Saves a site JSON string to disk. Extracts the key into encrypted storage,
+ * handles the always-on file, and writes the remaining
  * config to config.json. Returns the site directory.
- * If existingSite is provided, client-only fields (sortKey, excludedApps) will be preserved from it.
+ * If existingSite is provided, client-only fields (sortKey, excludedApps, dnsOverride) will be preserved from it.
  */
 fun saveSite(context: Context, jsonString: String, existingSite: Site? = null): File {
     val gson = Gson()
@@ -250,14 +236,6 @@ fun saveSite(context: Context, jsonString: String, existingSite: Site? = null): 
     }
     map.remove("key")
 
-    // Extract and encrypt dnCredentials
-    val dnCredentials = map["dnCredentials"]
-    if (dnCredentials != null) {
-        val creds = gson.fromJson(gson.toJson(dnCredentials), DNCredentials::class.java)
-        creds.save(context, siteDir)
-    }
-    map.remove("dnCredentials")
-
     // Handle always-on file
     val alwaysOnFile = context.filesDir.resolve("always-on-site")
     when (alwaysOn) {
@@ -277,10 +255,13 @@ fun saveSite(context: Context, jsonString: String, existingSite: Site? = null): 
         if (!map.containsKey("excludedApps")) {
             map["excludedApps"] = existingSite.excludedApps
         }
+        if (!map.containsKey("dnsOverride") && existingSite.dnsOverride != null) {
+            map["dnsOverride"] = existingSite.dnsOverride
+        }
     }
 
     // Stamp the current config version
-    map["configVersion"] = 1
+    map["configVersion"] = 2
 
     // Write the remaining config to disk
     val confFile = siteDir.resolve("config.json")
@@ -312,6 +293,13 @@ class Site(context: Context, siteDir: File) {
     val mtu: Int
     val unsafeRoutes: List<UnsafeRoute>
     val dnsResolvers: List<String>
+    val matchDomains: List<String>
+    val searchDomains: List<String>
+
+    // Device-local DNS override (client-only field, like excludedApps);
+    // exported to Flutter for editing and preserved by saveSite across
+    // managed config updates
+    val dnsOverride: Map<String, Any?>?
 
     // Path to this site on disk
     @Transient
@@ -384,12 +372,20 @@ class Site(context: Context, siteDir: File) {
             } ?: emptyList()
         } catch (_: Exception) { emptyList() }
 
-        // Parse dnsResolvers from rawConfig
-        dnsResolvers = try {
-            val mobileNebulaConfig = rawConfigMap["mobile_nebula"] as? Map<*, *>
-            val resolvers = mobileNebulaConfig?.get("dns_resolvers") as? List<*>
-            resolvers?.mapNotNull { it?.toString() } ?: emptyList()
-        } catch (_: Exception) { emptyList() }
+        @Suppress("UNCHECKED_CAST")
+        dnsOverride = siteMap["dnsOverride"] as? Map<String, Any?>
+
+        // Resolve effective DNS settings via the shared Go helper: device-local
+        // override, else the managed DNS from the config (nebula dns stanza, or definednet.dns)
+        var effectiveDNS: EffectiveDNS? = null
+        try {
+            effectiveDNS = gson.fromJson(mobileNebula.MobileNebula.effectiveDNS(config), EffectiveDNS::class.java)
+        } catch (err: Exception) {
+            errors.add("Failed to resolve DNS settings: ${err.message}")
+        }
+        dnsResolvers = effectiveDNS?.resolvers ?: emptyList()
+        matchDomains = effectiveDNS?.matchDomains ?: emptyList()
+        searchDomains = effectiveDNS?.searchDomains ?: emptyList()
 
         // Parse cert from rawConfig's pki.cert
         val pki = rawConfigMap["pki"] as? Map<*, *>
@@ -439,10 +435,6 @@ class Site(context: Context, siteDir: File) {
             }
         }
 
-        if (managed && getDNCredentials(context).invalid) {
-            errors.add("Unable to fetch updates - please re-enroll the device")
-        }
-
         if (errors.isEmpty()) {
             try {
                 mobileNebula.MobileNebula.testConfig(config, getKey(MainActivity.getContext()!!))
@@ -457,25 +449,6 @@ class Site(context: Context, siteDir: File) {
         val k = f.readText()
         f.close()
         return k
-    }
-
-    fun getDNCredentials(context: Context): DNCredentials {
-        val filepath = File(path).resolve("dnCredentials")
-        val f = EncFile(context).openRead(filepath)
-        val cfg = f.use { it.readText() }
-        return Gson().fromJson(cfg, DNCredentials::class.java)
-    }
-
-    fun invalidateDNCredentials(context: Context) {
-        val creds = getDNCredentials(context)
-        creds.invalid = true
-        creds.save(context, File(path))
-    }
-
-    fun validateDNCredentials(context: Context) {
-        val creds = getDNCredentials(context)
-        creds.invalid = false
-        creds.save(context, File(path))
     }
 
     companion object {

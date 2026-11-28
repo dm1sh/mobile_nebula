@@ -1,4 +1,3 @@
-import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -22,9 +21,7 @@ import '../models/certificate.dart';
 final _log = Logger('main_screen');
 
 class MainScreen extends StatefulWidget {
-  const MainScreen(this.dnEnrollStream, {super.key});
-
-  final StreamController dnEnrollStream;
+  const MainScreen({super.key});
 
   @override
   MainScreenState createState() => MainScreenState();
@@ -44,10 +41,6 @@ class MainScreenState extends State<MainScreen> {
   @override
   void initState() {
     _loadSites();
-
-    widget.dnEnrollStream.stream.listen((_) {
-      _loadSites();
-    });
 
     platform.setMethodCallHandler(handleMethodCall);
 

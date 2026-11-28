@@ -30,7 +30,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
   private var site: Site?
   private let log = Logger(subsystem: "net.defined.mobileNebula", category: "PacketTunnelProvider")
   private var nebula: MobileNebulaNebula?
-  private var dnUpdater = DNUpdater()
   private var didSleep = false
   private var cachedRouteDescription: String?
 
@@ -98,7 +97,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
       return
     }
     startNetworkMonitor()
-    dnUpdater.updateSingleLoop(site: site!, onUpdate: handleDNUpdate)
   }
 
   override func startTunnel(options: [String: NSObject]? = nil) async throws {
@@ -169,6 +167,9 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
         dnsSettings.matchDomains = [""]
       } else {
         dnsSettings.matchDomains = _site.matchDomains
+      }
+      if !_site.searchDomains.isEmpty {
+        dnsSettings.searchDomains = _site.searchDomains
       }
       tunnelNetworkSettings.dnsSettings = dnsSettings
     }
@@ -295,18 +296,6 @@ class PacketTunnelProvider: NEPacketTunnelProvider {
     v6Settings.includedRoutes = v6Routes
 
     return (v4Settings, v6Settings)
-  }
-
-  private func handleDNUpdate(newSite: Site) {
-    do {
-      self.site = newSite
-      try self.nebula?.reload(
-        String(data: newSite.getConfig(), encoding: .utf8), key: newSite.getKey())
-
-    } catch {
-      log.error(
-        "Got an error while updating nebula \(error.localizedDescription, privacy: .public)")
-    }
   }
 
   //TODO: Sleep/wake get called aggressively and do nothing to help us here, we should locate why that is and make these work appropriately
