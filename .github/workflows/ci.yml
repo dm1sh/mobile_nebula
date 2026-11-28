@@ -1,5 +1,5 @@
-# Builds the iOS and Android apps to check they compile, plus formatting, lint and Go tests.
-# The format, lint and test jobs only run on PRs that touch their files, macOS minutes aren't cheap.
+# Builds the Android app to check it compiles, plus formatting, lint and Go tests.
+# Android only, this fork does not ship iOS.
 
 name: CI
 on:
@@ -8,13 +8,17 @@ on:
       - main
   pull_request:
     types: [opened, synchronize, labeled, reopened]
-  # lets a branch be built on demand, the format/lint/test jobs then run in full
   workflow_dispatch:
+
+concurrency:
+  # A newer push to the same branch cancels the run that is still in flight
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-android:
     name: Android
-    runs-on: macos-26
+    runs-on: ubuntu-latest
     steps:
       - name: Check out code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #6.0.2
@@ -33,12 +37,20 @@ jobs:
         with:
           path: |
             ~/go/pkg/mod
-            ~/Library/Caches/go-build
-          key: smoke-android-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/go.sum') }}-${{ github.sha }}
+            ~/.cache/go-build
+          key: android-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/go.sum', 'android/mobileNebula/build.gradle') }}
           restore-keys: |
-            smoke-android-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/go.sum') }}-
-            smoke-android-go-${{ steps.go.outputs.go-version }}-
-            smoke-android-go-
+            android-go-${{ steps.go.outputs.go-version }}-
+            android-go-
+
+      - name: Cache gomobile and the nebula AAR
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #6.1.0
+        with:
+          path: |
+            ~/go/bin/gomobile
+            android/mobileNebula/mobileNebula.aar
+          # gomobile bind is ~7 of the build's minutes, keep the AAR while the Go side is unchanged
+          key: android-gomobile-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/**/*.go', 'nebula/go.mod', 'nebula/go.sum', 'gen-artifacts.sh') }}
 
       - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 #v5.2.0
         with:
@@ -51,12 +63,13 @@ jobs:
         with:
           flutter-version: '3.44.6'
           cache: true
+          pub-cache: true
 
       - name: install dependencies
         run: |
           go install golang.org/x/mobile/cmd/gomobile@latest
           gomobile init
-          flutter pub get
+          flutter pub get --enforce-lockfile
           touch env.sh
 
       - name: flutter test
@@ -80,7 +93,6 @@ jobs:
     outputs:
       flutter: ${{ steps.filter.outputs.flutter }}
       go: ${{ steps.filter.outputs.go }}
-      swift: ${{ steps.filter.outputs.swift }}
     steps:
       - name: Check out code
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #6.0.2
@@ -100,9 +112,6 @@ jobs:
               - '.github/workflows/gofmt.sh'
               - '**.go'
               - 'nebula/go.sum'
-            swift:
-              - '.github/workflows/ci.yml'
-              - '**.swift'
 
   flutterfmt:
     name: Run flutter format
@@ -123,6 +132,7 @@ jobs:
 
       - name: Check formating
         run: dart format -l120 lib/ --set-exit-if-changed --suppress-analytics --output none
+
   flutterlint:
     name: Run flutter lint
     needs: changes
@@ -204,33 +214,18 @@ jobs:
           path: |
             ~/go/pkg/mod
             ~/.cache/go-build
-          key: gotest-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/go.sum') }}-${{ github.sha }}
+          key: gotest-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/go.sum') }}
           restore-keys: |
-            gotest-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/go.sum') }}-
             gotest-go-${{ steps.go.outputs.go-version }}-
             gotest-go-
 
       - name: Go tests
         run: cd nebula && go test ./...
 
-  swiftfmt:
-    name: Run swift format
-    needs: changes
-    if: github.event_name != 'pull_request' || needs.changes.outputs.swift == 'true'
-    runs-on: macos-26
-    steps:
-      - name: Check out code
-        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd #6.0.2
-        with:
-          show-progress: false
-
-      - name: Check formating
-        run: ./swift-format.sh check
-
   ci-pass-fail:
     name: pass/fail check
     if: always()
-    needs: [build-android, changes, flutterfmt, flutterlint, gofmt, gotest, swiftfmt]
+    needs: [build-android, changes, flutterfmt, flutterlint, gofmt, gotest]
     runs-on: ubuntu-latest
     steps:
       - name: Fail if any job failed or was cancelled
