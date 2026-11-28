@@ -13,7 +13,7 @@ permissions:
 jobs:
   build:
     name: Build android package
-    runs-on: macos-26
+    runs-on: ubuntu-latest
 
     steps:
       - name: Check out code
@@ -26,6 +26,26 @@ jobs:
         with:
           go-version-file: nebula/go.mod
           cache: false
+        id: go
+
+      - name: Restore Go caches
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: release-go-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/go.sum', 'android/mobileNebula/build.gradle') }}
+          restore-keys: |
+            release-go-${{ steps.go.outputs.go-version }}-
+            android-go-${{ steps.go.outputs.go-version }}-
+
+      - name: Cache gomobile and the nebula AAR
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 #6.1.0
+        with:
+          path: |
+            ~/go/bin/gomobile
+            android/mobileNebula/mobileNebula.aar
+          key: release-gomobile-${{ steps.go.outputs.go-version }}-${{ hashFiles('nebula/**/*.go', 'nebula/go.mod', 'nebula/go.sum', 'gen-artifacts.sh') }}
 
       - uses: actions/setup-java@be666c2fcd27ec809703dec50e508c2fdc7f6654 #v5.2.0
         with:
@@ -38,13 +58,14 @@ jobs:
         with:
           flutter-version: '3.44.6'
           cache: true
+          pub-cache: true
 
       - name: Get build name and number, install dependencies
         run: |
           go install golang.org/x/mobile/cmd/gomobile@latest
           gomobile init
 
-          flutter pub get
+          flutter pub get --enforce-lockfile
 
           touch env.sh
 
@@ -117,6 +138,10 @@ jobs:
           name: Release ${{ github.ref }}
           draft: true
           prerelease: false
+          body: |
+            Android only, no iOS build in this fork.
+
+            nebula core is slackhq/nebula v1.12, ported from upstream DefinedNet/mobile_nebula with the DefinedNet cloud services removed.
           token: ${{ secrets.GITHUB_TOKEN }}
           files: |
             build/app/outputs/flutter-apk/app-release.apk
