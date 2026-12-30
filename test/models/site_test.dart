@@ -700,7 +700,7 @@ mobile_nebula:
       expect(routes.first.via.first.weight, 1);
     });
 
-    test('setter with null clears the via but keeps the route', () {
+    test('setter with null removes the 0.0.0.0/0 route entirely', () {
       final site = Site();
       site.unsafeRoutes = [
         UnsafeRoute(
@@ -710,10 +710,7 @@ mobile_nebula:
       ];
 
       site.defaultGateway = null;
-      final routes = site.unsafeRoutes;
-      expect(routes.length, 1);
-      expect(routes.first.route, '0.0.0.0/0');
-      expect(routes.first.via, isEmpty);
+      expect(site.unsafeRoutes, isEmpty);
     });
 
     test('setter with null when no route exists is a no-op', () {

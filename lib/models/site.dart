@@ -423,7 +423,7 @@ class Site {
 
   // The default gateway is the via of the 0.0.0.0/0 unsafe route. Selecting a
   // gateway node IP from the gateway nodes list sets it as the route's via
-  // with weight 1; selecting none clears the via.
+  // with weight 1; selecting none removes the 0.0.0.0/0 route entirely.
   String? get defaultGateway {
     for (final route in unsafeRoutes) {
       if (route.route == '0.0.0.0/0' && route.via.length == 1) {
@@ -438,8 +438,9 @@ class Site {
     final index = routes.indexWhere((r) => r.route == '0.0.0.0/0');
 
     if (gateway == null) {
+      // Remove the 0.0.0.0/0 route instead of keeping it with an empty via list
       if (index >= 0) {
-        routes[index].via = [];
+        routes.removeAt(index);
         unsafeRoutes = routes;
       }
       return;

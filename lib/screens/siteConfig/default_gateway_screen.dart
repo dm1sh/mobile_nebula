@@ -38,7 +38,7 @@ class DefaultGatewayScreenState extends State<DefaultGatewayScreen> {
       child: Column(
         children: <Widget>[
           ConfigSection(
-            label: 'Select the gateway node used as the via for the 0.0.0.0/0 route.\nSelecting none clears the via.',
+            label: 'Select the gateway node used as the via for the 0.0.0.0/0 route.\nSelecting none removes the 0.0.0.0/0 route.',
             children: <Widget>[
               ConfigCheckboxItem(
                 label: Text('None'),
