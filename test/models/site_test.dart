@@ -1,4 +1,5 @@
 import 'package:mobile_nebula/models/site.dart';
+import 'package:mobile_nebula/models/unsafe_route.dart';
 import 'package:test/test.dart';
 import 'package:yaml/yaml.dart';
 
@@ -602,6 +603,141 @@ mobile_nebula:
       );
       expect(site.dnsOverride, isNull);
       expect(site.rawConfig['mobile_nebula'], {'future_knob': 'keep'});
+    });
+  });
+
+  group('gatewayNodes', () {
+    test('defaults to empty and round-trips through toJson', () {
+      final site = Site();
+      expect(site.gatewayNodes, isEmpty);
+
+      site.gatewayNodes = ['10.8.0.1', '10.8.0.2'];
+      expect(site.gatewayNodes, ['10.8.0.1', '10.8.0.2']);
+      expect(site.toJson()['gatewayNodes'], ['10.8.0.1', '10.8.0.2']);
+    });
+
+    test('parsed from platform JSON', () {
+      final parsed = Site.parseJson({
+        'name': 'site',
+        'id': 'an-id',
+        'gatewayNodes': ['10.8.0.9'],
+      });
+      expect(parsed['gatewayNodes'], ['10.8.0.9']);
+    });
+
+    test('absent from platform JSON defaults to empty', () {
+      final parsed = Site.parseJson({'name': 'site', 'id': 'an-id'});
+      expect(parsed['gatewayNodes'], isEmpty);
+    });
+  });
+
+  group('defaultGateway', () {
+    test('null when no 0.0.0.0/0 route exists', () {
+      final site = Site();
+      expect(site.defaultGateway, isNull);
+    });
+
+    test('null when 0.0.0.0/0 route has no via', () {
+      final site = Site();
+      site.unsafeRoutes = [UnsafeRoute(route: '0.0.0.0/0', via: [])];
+      expect(site.defaultGateway, isNull);
+    });
+
+    test('null when 0.0.0.0/0 route has multiple gateways', () {
+      final site = Site();
+      site.unsafeRoutes = [
+        UnsafeRoute(
+          route: '0.0.0.0/0',
+          via: [
+            Gateway(gateway: '10.8.0.1'),
+            Gateway(gateway: '10.8.0.2'),
+          ],
+        ),
+      ];
+      expect(site.defaultGateway, isNull);
+    });
+
+    test('reads the single via gateway from an existing 0.0.0.0/0 route', () {
+      final site = Site();
+      site.unsafeRoutes = [
+        UnsafeRoute(
+          route: '0.0.0.0/0',
+          via: [Gateway(gateway: '10.8.0.1', weight: 1)],
+        ),
+        UnsafeRoute(
+          route: '192.168.0.0/24',
+          via: [Gateway(gateway: '10.8.0.2')],
+        ),
+      ];
+      expect(site.defaultGateway, '10.8.0.1');
+    });
+
+    test('setter writes via with weight 1, creating the 0.0.0.0/0 route when missing', () {
+      final site = Site();
+      site.defaultGateway = '10.8.0.3';
+
+      final routes = site.unsafeRoutes;
+      expect(routes.length, 1);
+      expect(routes.first.route, '0.0.0.0/0');
+      expect(routes.first.via.length, 1);
+      expect(routes.first.via.first.gateway, '10.8.0.3');
+      expect(routes.first.via.first.weight, 1);
+    });
+
+    test('setter replaces the via of an existing 0.0.0.0/0 route', () {
+      final site = Site();
+      site.unsafeRoutes = [
+        UnsafeRoute(
+          route: '0.0.0.0/0',
+          via: [Gateway(gateway: '10.8.0.1')],
+        ),
+      ];
+
+      site.defaultGateway = '10.8.0.2';
+      final routes = site.unsafeRoutes;
+      expect(routes.length, 1);
+      expect(routes.first.via.first.gateway, '10.8.0.2');
+      expect(routes.first.via.first.weight, 1);
+    });
+
+    test('setter with null clears the via but keeps the route', () {
+      final site = Site();
+      site.unsafeRoutes = [
+        UnsafeRoute(
+          route: '0.0.0.0/0',
+          via: [Gateway(gateway: '10.8.0.1')],
+        ),
+      ];
+
+      site.defaultGateway = null;
+      final routes = site.unsafeRoutes;
+      expect(routes.length, 1);
+      expect(routes.first.route, '0.0.0.0/0');
+      expect(routes.first.via, isEmpty);
+    });
+
+    test('setter with null when no route exists is a no-op', () {
+      final site = Site();
+      site.defaultGateway = null;
+      expect(site.unsafeRoutes, isEmpty);
+    });
+
+    test('setter does not touch other unsafe routes', () {
+      final site = Site();
+      site.unsafeRoutes = [
+        UnsafeRoute(
+          route: '192.168.0.0/24',
+          via: [Gateway(gateway: '10.8.0.2')],
+        ),
+      ];
+
+      site.defaultGateway = '10.8.0.1';
+      final routes = site.unsafeRoutes;
+      expect(routes.length, 2);
+      expect(routes[0].route, '192.168.0.0/24');
+      expect(routes[0].via.first.gateway, '10.8.0.2');
+      expect(routes[1].route, '0.0.0.0/0');
+      expect(routes[1].via.first.gateway, '10.8.0.1');
     });
   });
 }

@@ -50,6 +50,11 @@ class Site {
   // Device-local DNS override (client-only field, preserved across managed config updates)
   Map<String, dynamic>? dnsOverride;
 
+  // Device-local list of candidate gateway node IPs (client-only field, like
+  // excludedApps); exported to Flutter for editing and preserved by the
+  // platform save paths across managed config updates
+  late List<String> gatewayNodes;
+
   // Effective DNS as resolved by the platform (dnsOverride when enabled, else
   // managed DNS from the config). Display-only; edits go through the dnsOverride setters.
   late List<String> effectiveDnsResolvers;
@@ -79,6 +84,7 @@ class Site {
     this.alwaysOn = false,
     List<String>? excludedApps,
     this.dnsOverride,
+    List<String>? gatewayNodes,
     List<String>? effectiveDnsResolvers,
     List<String>? effectiveMatchDomains,
   }) {
@@ -87,6 +93,7 @@ class Site {
     this.ca = ca ?? [];
     this.errors = errors ?? [];
     this.excludedApps = excludedApps ?? [];
+    this.gatewayNodes = gatewayNodes ?? [];
     this.effectiveDnsResolvers = effectiveDnsResolvers ?? [];
     this.effectiveMatchDomains = effectiveMatchDomains ?? [];
 
@@ -133,6 +140,7 @@ class Site {
       alwaysOn: decoded['alwaysOn'],
       excludedApps: decoded['excludedApps'],
       dnsOverride: decoded['dnsOverride'],
+      gatewayNodes: decoded['gatewayNodes'],
       effectiveDnsResolvers: decoded['effectiveDnsResolvers'],
       effectiveMatchDomains: decoded['effectiveMatchDomains'],
     );
@@ -250,6 +258,7 @@ class Site {
     alwaysOn = decoded['alwaysOn'];
     excludedApps = decoded['excludedApps'];
     dnsOverride = decoded['dnsOverride'];
+    gatewayNodes = decoded['gatewayNodes'];
     effectiveDnsResolvers = decoded['effectiveDnsResolvers'];
     effectiveMatchDomains = decoded['effectiveMatchDomains'];
   }
@@ -306,6 +315,7 @@ class Site {
       "lastManagedUpdate": json["lastManagedUpdate"] == null ? null : DateTime.parse(json["lastManagedUpdate"]),
       "alwaysOn": json['alwaysOn'] ?? false,
       "excludedApps": excludedApps,
+      "gatewayNodes": stringList(json['gatewayNodes']),
       "dnsOverride": json['dnsOverride'] == null ? null : Map<String, dynamic>.from(json['dnsOverride']),
       // Effective DNS resolved by the platform (keyed dnsResolvers/matchDomains
       // in the platform Site serialization)
@@ -329,6 +339,7 @@ class Site {
       'key': key,
       'alwaysOn': alwaysOn,
       'excludedApps': excludedApps,
+      'gatewayNodes': gatewayNodes,
     };
     // Omitted when unset so the platform save path preserves any existing override
     if (dnsOverride != null) {
@@ -408,6 +419,43 @@ class Site {
 
   set unsafeRoutes(List<UnsafeRoute> routes) {
     _setConfig(['tun', 'unsafe_routes'], routes.map((r) => r.toJson()).toList());
+  }
+
+  // The default gateway is the via of the 0.0.0.0/0 unsafe route. Selecting a
+  // gateway node IP from the gateway nodes list sets it as the route's via
+  // with weight 1; selecting none clears the via.
+  String? get defaultGateway {
+    for (final route in unsafeRoutes) {
+      if (route.route == '0.0.0.0/0' && route.via.length == 1) {
+        return route.via.first.gateway;
+      }
+    }
+    return null;
+  }
+
+  set defaultGateway(String? gateway) {
+    final routes = unsafeRoutes.toList();
+    final index = routes.indexWhere((r) => r.route == '0.0.0.0/0');
+
+    if (gateway == null) {
+      if (index >= 0) {
+        routes[index].via = [];
+        unsafeRoutes = routes;
+      }
+      return;
+    }
+
+    if (index >= 0) {
+      routes[index].via = [Gateway(gateway: gateway, weight: 1)];
+    } else {
+      routes.add(
+        UnsafeRoute(
+          route: '0.0.0.0/0',
+          via: [Gateway(gateway: gateway, weight: 1)],
+        ),
+      );
+    }
+    unsafeRoutes = routes;
   }
 
   set dnsResolvers(List<String> resolvers) => _setDnsOverride('resolvers', resolvers);
