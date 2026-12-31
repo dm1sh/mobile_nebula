@@ -251,6 +251,7 @@ class SiteDetailScreenState extends State<SiteDetailScreen> {
       children: <Widget>[
         ConfigPageItem(
           label: Text('Default gateway'),
+          labelWidth: 150,
           content: Container(alignment: Alignment.centerRight, child: Text(site.defaultGateway ?? 'None')),
           onPressed: () {
             Utils.openPage(context, (context) {
