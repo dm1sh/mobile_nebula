@@ -211,6 +211,9 @@ func saveSiteToDisk(jsonString: String, existingSite: Site? = nil) throws {
     if map["sortKey"] == nil {
       map["sortKey"] = existingSite.sortKey
     }
+    if map["gatewayNodes"] == nil {
+      map["gatewayNodes"] = existingSite.gatewayNodes
+    }
     if map["dnsOverride"] == nil, let dnsOverride = existingSite.dnsOverride {
       map["dnsOverride"] = dnsOverride.toDictionary()
     }
@@ -355,6 +358,11 @@ class Site: Encodable {
   // config updates
   var dnsOverride: DNSOverride?
 
+  // Device-local gateway node list (client-only field, like dnsOverride);
+  // exported to Flutter for editing and preserved by saveSiteToDisk across
+  // managed config updates
+  var gatewayNodes: [String]
+
   /// If true then this site needs to be migrated to the filesystem. Should be handled by the initiator of the site
   var needsToMigrateToFS: Bool = false
 
@@ -487,6 +495,9 @@ class Site: Encodable {
     } else {
       dnsOverride = nil
     }
+
+    // Parse gatewayNodes from site config
+    gatewayNodes = configMap["gatewayNodes"] as? [String] ?? []
 
     // Resolve effective DNS settings via the shared Go helper: device-local
     // override, else the managed DNS from the config (nebula dns stanza, or definednet.dns)

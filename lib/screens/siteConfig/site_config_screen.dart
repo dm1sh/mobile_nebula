@@ -457,6 +457,7 @@ class SiteConfigScreenState extends State<SiteConfigScreen> {
                     site.matchDomains = settings.matchDomains;
                     site.mtu = settings.mtu;
                     site.excludedApps = settings.excludedApps;
+                    site.gatewayNodes = settings.gatewayNodes;
                     site.staticMapNetwork = settings.staticMapNetwork;
                     site.blacklist = settings.blacklist;
                   });

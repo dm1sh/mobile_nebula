@@ -9,6 +9,7 @@ import 'package:mobile_nebula/components/config/config_section.dart';
 import 'package:mobile_nebula/components/danger_button.dart';
 import 'package:mobile_nebula/components/simple_page.dart';
 import 'package:mobile_nebula/models/site.dart';
+import 'package:mobile_nebula/screens/siteConfig/default_gateway_screen.dart';
 import 'package:mobile_nebula/screens/siteConfig/site_config_screen.dart';
 import 'package:mobile_nebula/screens/site_logs_screen.dart';
 import 'package:mobile_nebula/screens/site_tunnels_screen.dart';
@@ -102,6 +103,7 @@ class SiteDetailScreenState extends State<SiteDetailScreen> {
           _buildErrors(),
           _buildConfig(),
           site.connected ? _buildHosts() : Container(),
+          _buildDefaultGateway(),
           _buildSiteDetails(),
           _buildAlwaysOn(),
           _buildDelete(),
@@ -239,6 +241,37 @@ class SiteDetailScreenState extends State<SiteDetailScreen> {
           },
           label: Text("Pending"),
           content: Container(alignment: Alignment.centerRight, child: pending),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDefaultGateway() {
+    return ConfigSection(
+      children: <Widget>[
+        ConfigPageItem(
+          label: Text('Default gateway'),
+          labelWidth: 150,
+          content: Container(alignment: Alignment.centerRight, child: Text(site.defaultGateway ?? 'None')),
+          onPressed: () {
+            Utils.openPage(context, (context) {
+              return DefaultGatewayScreen(
+                site: site,
+                onSave: (gateway) async {
+                  site.defaultGateway = gateway;
+                  try {
+                    await site.save();
+                  } catch (e) {
+                    Utils.popError('Failed to update default gateway', e.toString());
+                    return;
+                  }
+                  setState(() {
+                    changed = true;
+                  });
+                },
+              );
+            });
+          },
         ),
       ],
     );

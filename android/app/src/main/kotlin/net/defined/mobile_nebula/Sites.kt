@@ -255,6 +255,9 @@ fun saveSite(context: Context, jsonString: String, existingSite: Site? = null): 
         if (!map.containsKey("excludedApps")) {
             map["excludedApps"] = existingSite.excludedApps
         }
+        if (!map.containsKey("gatewayNodes")) {
+            map["gatewayNodes"] = existingSite.gatewayNodes
+        }
         if (!map.containsKey("dnsOverride") && existingSite.dnsOverride != null) {
             map["dnsOverride"] = existingSite.dnsOverride
         }
@@ -287,6 +290,12 @@ class Site(context: Context, siteDir: File) {
     val logFile: String?
     var errors: ArrayList<String> = ArrayList()
     var excludedApps: List<String> = ArrayList()
+
+    // Device-local gateway node list (client-only field, like excludedApps);
+    // exported to Flutter for editing and preserved by saveSite across
+    // managed config updates
+    val gatewayNodes: List<String>
+
     val alwaysOn: Boolean
 
     // Fields parsed from rawConfig for VPN service use
@@ -331,6 +340,10 @@ class Site(context: Context, siteDir: File) {
         // Parse excludedApps from site config
         @Suppress("UNCHECKED_CAST")
         excludedApps = (siteMap["excludedApps"] as? List<String>) ?: emptyList()
+
+        // Parse gatewayNodes from site config
+        @Suppress("UNCHECKED_CAST")
+        gatewayNodes = (siteMap["gatewayNodes"] as? List<String>) ?: emptyList()
 
         connected = false
         status = "Disconnected"

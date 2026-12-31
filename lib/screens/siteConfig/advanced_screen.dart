@@ -15,6 +15,7 @@ import 'package:mobile_nebula/screens/siteConfig/cipher_screen.dart';
 import 'package:mobile_nebula/screens/siteConfig/dns_lookup_screen.dart';
 import 'package:mobile_nebula/screens/siteConfig/dns_resolvers_screen.dart';
 import 'package:mobile_nebula/screens/siteConfig/excluded_apps_screen.dart';
+import 'package:mobile_nebula/screens/siteConfig/gateway_nodes_screen.dart';
 import 'package:mobile_nebula/screens/siteConfig/log_verbosity_screen.dart';
 import 'package:mobile_nebula/screens/siteConfig/rendered_config_screen.dart';
 import 'package:mobile_nebula/services/utils.dart';
@@ -35,6 +36,7 @@ class Advanced {
   List<String> dnsResolvers;
   List<String> matchDomains;
   List<String> excludedApps;
+  List<String> gatewayNodes;
   String staticMapNetwork;
   List<String> blacklist;
 
@@ -48,6 +50,7 @@ class Advanced {
     required this.dnsResolvers,
     required this.matchDomains,
     required this.excludedApps,
+    required this.gatewayNodes,
     required this.staticMapNetwork,
     required this.blacklist,
   });
@@ -79,6 +82,7 @@ class AdvancedScreenState extends State<AdvancedScreen> {
       dnsResolvers: widget.site.dnsResolvers,
       matchDomains: widget.site.matchDomains,
       excludedApps: widget.site.excludedApps,
+      gatewayNodes: widget.site.gatewayNodes,
       staticMapNetwork: widget.site.staticMapNetwork,
       blacklist: widget.site.blacklist,
     );
@@ -239,6 +243,26 @@ class AdvancedScreenState extends State<AdvancedScreen> {
                           : (routes) {
                               setState(() {
                                 settings.unsafeRoutes = routes;
+                                changed = true;
+                              });
+                            },
+                    );
+                  });
+                },
+              ),
+              ConfigPageItem(
+                label: Text('Gateway nodes'),
+                labelWidth: 150,
+                content: Text(Utils.itemCountFormat(settings.gatewayNodes.length), textAlign: TextAlign.end),
+                onPressed: () {
+                  Utils.openPage(context, (context) {
+                    return GatewayNodesScreen(
+                      gatewayNodes: settings.gatewayNodes,
+                      onSave: widget.site.managed
+                          ? null
+                          : (nodes) {
+                              setState(() {
+                                settings.gatewayNodes = nodes;
                                 changed = true;
                               });
                             },
